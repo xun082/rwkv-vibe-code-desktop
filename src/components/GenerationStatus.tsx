@@ -7,9 +7,9 @@ export default function GenerationStatus({ results, loading, isGenerating, now, 
   const metrics = summarizePerformance(results, now);
   const hasError = results.some(job => job.status === 'error');
   const tps = formatTps(batchStats?.tps);
-  const tokens = formatTokens(batchStats?.outputTokens);
+  const tokens = formatTokens(batchStats ? batchStats.promptTokens + batchStats.outputTokens : undefined);
   const streamRate = batchStats?.rateKind === 'stream';
-  const ratePrefix = streamRate ? (isGenerating ? '实时约' : '约') : '解码';
+  const rateLabel = isGenerating ? '当前 TPS' : streamRate ? '最后 TPS' : '解码 TPS';
   const rateTitle = streamRate
     ? '按 Albatross 的流式输出 token 计数变化估算'
     : tps !== '—'
@@ -18,17 +18,24 @@ export default function GenerationStatus({ results, loading, isGenerating, now, 
 
   return <div className="generation-status">
     <div className="generation-badge">
-      {isGenerating ? <LoaderCircle size={14} className="spin"/> : hasError ? <CircleAlert size={14}/> : <Check size={14}/>}
-      <span className="completion-count">{complete}/{results.length}</span>
-      <span className="status-divider"/>
-      <strong className="aggregate-tps" title={rateTitle}>
-        {tps !== '—' && <small>{ratePrefix} </small>}{tps} <small>TPS</small>
-      </strong>
-      {tokens !== '—' && <span className="output-token-count" title={streamRate ? '本批已输出的估算 token 数' : 'Albatross 上报的本批输出 token 总数'}>
-        {streamRate && '约 '}{tokens} tokens
-      </span>}
-      <span className="secondary-metric" title="从点击生成开始计时">{seconds(metrics.elapsedMs)}</span>
-      {loading && <span className="loading-label">准备推理…</span>}
+      <span className="completion-count" title={loading ? '准备推理…' : `已结束 ${complete} 个方案，共 ${results.length} 个`}>
+        {isGenerating ? <LoaderCircle size={14} className="spin" aria-hidden="true"/> : hasError ? <CircleAlert size={14} aria-hidden="true"/> : <Check size={14} aria-hidden="true"/>}
+        {complete}/{results.length}
+      </span>
+      <dl className="generation-metrics" aria-label="生成统计">
+        <div title={rateTitle}>
+          <dt>{rateLabel}</dt>
+          <dd>{streamRate && tps !== '—' && '约 '}{tps}</dd>
+        </div>
+        <div title="从点击生成开始计时">
+          <dt>耗时</dt>
+          <dd>{seconds(metrics.elapsedMs, ' 秒')}</dd>
+        </div>
+        <div title="本批输入和输出 token 的合计">
+          <dt>总 Token</dt>
+          <dd>{streamRate && tokens !== '—' && '约 '}{tokens}</dd>
+        </div>
+      </dl>
     </div>
     {isGenerating && <button className="stop-button" onClick={stop} title="终止生成" aria-label="终止生成"><Square size={13} fill="currentColor"/></button>}
   </div>;

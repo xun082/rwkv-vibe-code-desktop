@@ -102,7 +102,6 @@ export default function App() {
 
       {(!isHome || isGenerating) && <GenerationStatus results={results} loading={loading} batchStats={batchStats}
         isGenerating={isGenerating} now={now} stop={() => void stop()}/>}
-      <AppUpdate updater={appUpdate}/>
     </header>
 
     {outputError && <div className="inline-error" role="alert">{outputError}</div>}
@@ -144,5 +143,6 @@ export default function App() {
     </main> : <main className="results-viewport">
       <ResultGrid results={results} onOpen={openDetail} onPainted={markPainted}/>
     </main>}
+    <AppUpdate updater={appUpdate}/>
   </div>;
 }

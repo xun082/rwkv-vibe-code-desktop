@@ -1,69 +1,50 @@
-.app-update {
-  position: relative;
-  flex-shrink: 0;
-}
-
-.app-update-action[aria-disabled="true"] {
-  cursor: default;
-}
-
-.app-update-action[data-variant="default"][aria-disabled="true"]:hover {
-  background: #2563eb;
-}
-
-.app-update-action[data-variant="outline"][aria-disabled="true"]:hover {
-  border-color: var(--border);
-}
-
-.app-update-action[aria-description] {
-  opacity: .55;
-  cursor: not-allowed;
-}
-
-.app-update-feedback {
-  position: absolute;
-  top: calc(100% + 8px);
-  right: 0;
-  z-index: 60;
+.app-update-toast {
   display: flex;
   align-items: flex-start;
-  justify-content: space-between;
-  gap: 10px;
-  width: max-content;
-  max-width: min(340px, calc(100vw - 24px));
-  padding: 10px 10px 10px 12px;
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  background: var(--surface);
-  color: var(--text);
-  font-size: 13px;
-  line-height: 1.6;
-  box-shadow: 0 8px 20px #0000001a;
+  gap: 12px;
+  width: 100%;
+  padding: 14px;
+  border: 1px solid var(--normal-border);
+  border-radius: var(--border-radius);
+  background: var(--normal-bg);
+  color: var(--normal-text);
+  box-shadow: 0 8px 24px #0000001a;
+  line-height: 1.5;
 }
 
-.app-update-feedback p {
-  margin: 0;
-  overflow-wrap: anywhere;
-}
-
-.app-update-feedback[data-kind="error"] p {
-  color: #b91c1c;
-}
-
-.app-update-feedback button:not(.app-update-close) {
-  margin-top: 4px;
-  padding: 0;
+.app-update-toast > svg {
+  flex: none;
+  margin-top: 2px;
   color: var(--blue);
 }
 
-.app-update-feedback .app-update-close {
-  width: 22px;
-  height: 22px;
+.app-update-content {
+  flex: 1;
+  min-width: 0;
+}
+
+.app-update-content p {
+  margin: 4px 0 0;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+
+.app-update-content button {
+  margin-top: 10px;
+}
+
+.app-update-content .app-update-error {
+  color: #b91c1c;
+}
+
+.app-update-close[data-slot="button"] {
+  width: 26px;
+  height: 26px;
   border-color: transparent;
 }
 
 @media (prefers-color-scheme: dark) {
-  .app-update-feedback[data-kind="error"] p {
+  .app-update-content .app-update-error {
     color: #fca5a5;
   }
 }

@@ -1,6 +1,6 @@
 {
   "name": "rwkv-vibe-code",
-  "version": "0.2.9",
+  "version": "0.2.10",
   "private": true,
   "type": "module",
   "scripts": {
@@ -20,7 +20,8 @@
     "lucide-react": "^0.468.0",
     "morphdom": "2.7.8",
     "react": "19.3.1",
-    "react-dom": "19.3.1"
+    "react-dom": "19.3.1",
+    "sonner": "2.0.8"
   },
   "devDependencies": {
     "@tauri-apps/cli": "2.12.4",

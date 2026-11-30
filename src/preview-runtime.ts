@@ -136,12 +136,17 @@ export function installStreamRuntime(morph: (from: Node, to: Node, options: obje
   notify({ type: 'preview-ready' });
 }
 
+export interface ScrollOffset { x: number; y: number }
+export interface PreviewPosition extends ScrollOffset {
+  regions?: Readonly<Record<string, ScrollOffset>>;
+}
+
 // Shared by the evolving canvas and the final document.
-export function installPreviewControls(channel: string) {
+export function installPreviewControls(channel: string, initialPosition?: PreviewPosition) {
   // Keep native scrolling input, such as touch and keys, inside the iframe.
   const boundary = document.createElement('style');
   boundary.setAttribute('data-preview-runtime', '');
-  boundary.textContent = ':root, body { overscroll-behavior-y: contain !important }';
+  boundary.textContent = ':root, body { overscroll-behavior: contain !important }';
   document.head.append(boundary);
 
   const scrollTarget = (element: Element | null) => {
@@ -164,6 +169,40 @@ export function installPreviewControls(channel: string) {
     x = scrollX; y = scrollY;
     parent.postMessage({ type: 'preview-position', channel, x, y }, '*');
   };
+  // Match nested scroll regions when the live document is replaced by final HTML.
+  const regionSelector = (element: Element) => {
+    const path = [];
+    for (let region: Element | null = element; region && region !== document.body; region = region.parentElement) {
+      if (region.id && document.getElementById(region.id) === region) {
+        return [`#${CSS.escape(region.id)}`, ...path].join(' > ');
+      }
+      let index = 1;
+      for (let sibling = region.previousElementSibling; sibling; sibling = sibling.previousElementSibling) {
+        if (sibling.localName === region.localName) index++;
+      }
+      path.unshift(`${CSS.escape(region.localName)}:nth-of-type(${index})`);
+    }
+    return ['body', ...path].join(' > ');
+  };
+  document.addEventListener('scroll', event => {
+    const region = event.target;
+    if (!(region instanceof Element) || !document.body.contains(region) || region === document.scrollingElement) return;
+    parent.postMessage({
+      type: 'preview-region-position', channel, selector: regionSelector(region), x: region.scrollLeft, y: region.scrollTop,
+    }, '*');
+  }, { passive: true, capture: true });
+
+  if (initialPosition) requestAnimationFrame(() => {
+    for (const [selector, offset] of Object.entries(initialPosition.regions ?? {})) {
+      try {
+        document.querySelector(selector)?.scrollTo({ left: offset.x, top: offset.y, behavior: 'instant' });
+      } catch {
+        // An old selector can become invalid when the source is edited.
+      }
+    }
+    window.scrollTo({ left: initialPosition.x, top: initialPosition.y, behavior: 'instant' });
+  });
+
   const scrollAtPoint = (x: number, y: number, deltaY: number, deltaMode: number) => {
     const scroller = scrollTarget(document.elementFromPoint(x, y));
     if (!scroller) return;

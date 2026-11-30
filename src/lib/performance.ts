@@ -9,6 +9,6 @@ export function summarizePerformance(jobs: PageJob[], now: number) {
   const inferenceMs = Math.max(0, end - start);
   return { outputTokens, inferenceMs, tps: outputTokens && inferenceMs > 0 ? outputTokens * 1000 / inferenceMs : null, elapsedMs: jobs.length ? Math.max(0, (jobs.some(isActive) ? Math.max(now, end) : Math.max(...jobs.map(requestEnd))) - Math.min(...jobs.map(job => job.createdAt))) : 0 };
 }
-export const seconds = (ms: number) => `${(Math.max(0, ms) / 1000).toFixed(1)}s`;
+export const seconds = (ms: number, unit = 's') => `${(Math.max(0, ms) / 1000).toFixed(1)}${unit}`;
 export const formatTps = (tps: number | null | undefined) => tps != null && tps > 0 && Number.isFinite(tps) ? tps.toFixed(1) : '—';
 export const formatTokens = (tokens: number | undefined) => tokens != null && tokens > 0 && Number.isFinite(tokens) ? tokens.toLocaleString() : '—';

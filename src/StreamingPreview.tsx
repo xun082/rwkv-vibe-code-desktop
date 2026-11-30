@@ -1,7 +1,7 @@
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import morphdomSource from 'morphdom/dist/morphdom-umd.js?raw';
 import tailwindSource from './vendor/tailwind-play-3.4.17.js?raw';
-import { installPreviewControls, installStreamRuntime } from './preview-runtime';
+import { installPreviewControls, installStreamRuntime, type ScrollOffset } from './preview-runtime';
 import { finalPreviewDocument, streamingDocument } from './preview';
 import { PreviewQueue } from './lib/preview-queue';
 
@@ -15,10 +15,12 @@ export default function StreamingPreview({ html, streaming = false, label = '网
   const paintedCallback = useRef(onPainted); paintedCallback.current = onPainted;
   const current = useRef({ html, streaming }); current.current = { html, streaming };
   const queue = useRef(new PreviewQueue());
-  const position = useRef({ x: 0, y: 0 });
+  const position = useRef({ x: 0, y: 0, regions: new Map<string, ScrollOffset>() });
   const liveDoc = useMemo(() => streamingDocument(morphdomSource, installStreamRuntime.toString(), channel, installPreviewControls.toString(), tailwindSource), [channel]);
   // Do not rebuild a 400 KB final Tailwind document for every streaming delta.
-  const finalDoc = useMemo(() => streaming ? '' : finalPreviewDocument(html, channel, installPreviewControls.toString(), position.current, tailwindSource), [html, channel, streaming]);
+  const finalDoc = useMemo(() => streaming ? '' : finalPreviewDocument(html, channel, installPreviewControls.toString(), {
+    x: position.current.x, y: position.current.y, regions: Object.fromEntries(position.current.regions),
+  }, tailwindSource), [html, channel, streaming]);
   const push = useRef(() => {});
   push.current = () => {
     const latest = current.current;
@@ -32,8 +34,15 @@ export default function StreamingPreview({ html, streaming = false, label = '网
       if (event.data.type === 'preview-ready') { queue.current.markReady(); push.current(); }
       if (event.data.type === 'preview-rendered' || event.data.type === 'preview-position') {
         if (Number.isFinite(event.data.x) && Number.isFinite(event.data.y)) {
-          position.current = { x: event.data.x, y: event.data.y };
+          position.current.x = event.data.x;
+          position.current.y = event.data.y;
         }
+      }
+      if (event.data.type === 'preview-region-position' && typeof event.data.selector === 'string' &&
+        Number.isFinite(event.data.x) && Number.isFinite(event.data.y)) {
+        const { selector, x, y } = event.data;
+        if (x || y) position.current.regions.set(selector, { x, y });
+        else position.current.regions.delete(selector);
       }
       if (event.data.type === 'preview-rendered' && queue.current.acknowledge(event.data.sequence)) push.current();
       if (event.data.type === 'preview-content-ready') paintedCallback.current?.();

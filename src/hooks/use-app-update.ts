@@ -13,9 +13,9 @@ function errorMessage(error: unknown, fallback: string) {
 export function useAppUpdate(busy: boolean) {
   const [status, setStatus] = useState<Awaited<ReturnType<typeof appUpdateStatus>> | null>(null);
   const [available, setAvailable] = useState<string | null>(null);
-  const [checking, setChecking] = useState(false);
+  const [dismissedVersion, setDismissedVersion] = useState<string | null>(null);
   const [progress, setProgress] = useState<AppUpdateProgress | { phase: 'restarting' } | null>(null);
-  const [feedback, setFeedback] = useState<{ kind: 'info' | 'error'; message: string } | null>(null);
+  const [failure, setFailure] = useState<{ version: string; message: string } | null>(null);
   const statusRequest = useRef<ReturnType<typeof appUpdateStatus> | null>(null);
   const lastCheck = useRef<number | null>(null);
   const checkInFlight = useRef(false);
@@ -32,24 +32,20 @@ export function useAppUpdate(busy: boolean) {
     return () => { active = false; };
   }, []);
 
-  const check = useCallback(async (manual = false) => {
+  const check = useCallback(async (force = false) => {
     const now = Date.now();
     if (!supported || checkInFlight.current || installInFlight.current) return;
-    if (!manual && lastCheck.current !== null && now - lastCheck.current < MIN_CHECK_INTERVAL) return;
+    if (!force && lastCheck.current !== null && now - lastCheck.current < MIN_CHECK_INTERVAL) return;
 
     lastCheck.current = now;
     checkInFlight.current = true;
-    setChecking(true);
-    if (manual) setFeedback(null);
     try {
       const update = await checkAppUpdate();
-      setAvailable(update?.version ?? null);
-      if (manual && !update) setFeedback({ kind: 'info', message: '已是最新版本' });
-    } catch (error) {
-      if (manual) setFeedback({ kind: 'error', message: errorMessage(error, '无法检查更新，请重试') });
+      if (!installInFlight.current) setAvailable(update?.version ?? null);
+    } catch {
+      // Update checks run in the background, including when the app is offline.
     } finally {
       checkInFlight.current = false;
-      setChecking(false);
     }
   }, [supported]);
 
@@ -65,16 +61,10 @@ export function useAppUpdate(busy: boolean) {
     };
   }, [check, supported]);
 
-  useEffect(() => {
-    if (feedback?.kind !== 'info') return;
-    const timeout = window.setTimeout(() => setFeedback(null), 6000);
-    return () => window.clearTimeout(timeout);
-  }, [feedback]);
-
-  const install = async () => {
-    if (!available || busy || installInFlight.current || checkInFlight.current) return;
+  const install = useCallback(async () => {
+    if (!available || busy || installInFlight.current) return;
     installInFlight.current = true;
-    setFeedback(null);
+    setFailure(null);
     setProgress({ phase: 'downloading', downloadedBytes: 0, totalBytes: null });
     let receivingProgress = true;
     try {
@@ -85,23 +75,24 @@ export function useAppUpdate(busy: boolean) {
     } catch (error) {
       installInFlight.current = false;
       setProgress(null);
-      setFeedback({ kind: 'error', message: errorMessage(error, '更新失败，请重试') });
+      setFailure({ version: available, message: errorMessage(error, '更新失败，请重试') });
+      // The feed can advance between detection and installation.
+      void check(true);
     } finally {
       receivingProgress = false;
     }
-  };
+  }, [available, busy, check]);
+
+  const dismiss = useCallback(() => setDismissedVersion(available), [available]);
 
   return {
     supported,
-    version: status?.version ?? '',
-    available,
+    available: available !== dismissedVersion ? available : null,
     busy,
-    checking,
     installing: progress !== null,
     progress,
-    feedback,
-    check: () => void check(true),
-    install: () => void install(),
-    dismiss: () => setFeedback(null),
+    error: failure?.version === available ? failure.message : null,
+    install,
+    dismiss,
   };
 }

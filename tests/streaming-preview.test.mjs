@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { JSDOM, VirtualConsole } from 'jsdom';
-import { streamingDocument } from '../src/preview.ts';
+import { finalPreviewDocument, streamingDocument } from '../src/preview.ts';
 import { installPreviewControls, installStreamRuntime } from '../src/preview-runtime.ts';
 
 const require = createRequire(import.meta.url);
@@ -212,4 +212,40 @@ test('a cursor-targeted scroll region owns relayed and native wheel input at its
   relay(-100);
   assert.equal(region.scrollTop, 0);
   c.window.close();
+});
+
+test('the completed preview restores separately scrolled regions and the page offset', () => {
+  const html = '<html><body><section id="menu">Menu</section><div></div><section>Details</section></body></html>';
+  const controls = installPreviewControls.toString();
+  const live = canvas('restore-test', '', controls);
+  live.window.CSS = { escape: value => value };
+  live.render(html);
+  const [menu, details] = live.document.querySelectorAll('section');
+  menu.scrollTop = 235;
+  details.scrollLeft = 40;
+  for (const region of [menu, details]) region.dispatchEvent(new live.window.Event('scroll'));
+  const regions = Object.fromEntries(live.messages.filter(message => message.type === 'preview-region-position')
+    .map(({ selector, x, y }) => [selector, { x, y }]));
+  live.window.close();
+
+  let restore;
+  const final = new JSDOM(finalPreviewDocument(html, 'restore-test', controls, { x: 15, y: 90, regions }), {
+    runScripts: 'dangerously',
+    beforeParse(window) {
+      window.requestAnimationFrame = callback => { restore = callback; };
+      window.scrollTo = ({ left, top }) => {
+        assert.equal(left, 15);
+        assert.equal(top, 90);
+      };
+      window.Element.prototype.scrollTo = function ({ left, top }) {
+        this.scrollLeft = left;
+        this.scrollTop = top;
+      };
+    },
+  });
+  try {
+    restore();
+    assert.equal(final.window.document.querySelector('#menu').scrollTop, 235);
+    assert.equal(final.window.document.querySelector('section:last-of-type').scrollLeft, 40);
+  } finally { final.window.close(); }
 });
