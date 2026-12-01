@@ -1,19 +1,39 @@
 {
-  "filename": "rwkv7-g1l-1.5b-20261031-ctx34304.pth",
-  "bytes": 3055444605,
-  "sha256": "b0753acefe6c9ea0b4e2e9d60a3c2faa76d712a1d607db187301aae13dadff41",
-  "repository": "BlinkDL/rwkv7-g1",
-  "huggingface_revision": "11e3c50128e479898eee79c48831a95cf3e21d91",
-  "modelscope_revision": "25603b5ae2d543a688c86fdba7dfd1cd71414e36",
-  "license": "Apache-2.0",
-  "sources": [
+  "default_model": "g1l-1.5b",
+  "models": [
     {
-      "name": "魔搭 ModelScope（RWKV 官方镜像）",
-      "url": "https://modelscope.cn/models/RWKV/rwkv7-g1/resolve/25603b5ae2d543a688c86fdba7dfd1cd71414e36/rwkv7-g1l-1.5b-20261031-ctx34304.pth"
+      "id": "g1l-1.5b",
+      "name": "RWKV-7 G1L 1.5B",
+      "parameters": "1.5B",
+      "context_length": 34304,
+      "filename": "rwkv7-g1l-1.5b-20261031-ctx34304.pth",
+      "bytes": 3055444605,
+      "sha256": "b0753acefe6c9ea0b4e2e9d60a3c2faa76d712a1d607db187301aae13dadff41",
+      "sources": [
+        {
+          "name": "魔搭 ModelScope（RWKV 官方镜像）",
+          "url": "https://modelscope.cn/models/RWKV/rwkv7-g1/resolve/25603b5ae2d543a688c86fdba7dfd1cd71414e36/rwkv7-g1l-1.5b-20261031-ctx34304.pth"
+        },
+        {
+          "name": "Hugging Face（BlinkDL 原站）",
+          "url": "https://huggingface.co/BlinkDL/rwkv7-g1/resolve/11e3c50128e479898eee79c48831a95cf3e21d91/rwkv7-g1l-1.5b-20261031-ctx34304.pth"
+        }
+      ]
     },
     {
-      "name": "Hugging Face（BlinkDL 原站）",
-      "url": "https://huggingface.co/BlinkDL/rwkv7-g1/resolve/11e3c50128e479898eee79c48831a95cf3e21d91/rwkv7-g1l-1.5b-20261031-ctx34304.pth"
+      "id": "g1m-1.5b",
+      "name": "RWKV-7 G1M 1.5B",
+      "parameters": "1.5B",
+      "context_length": 65536,
+      "filename": "rwkv7-g1m-1.5b-20261130-ctx65536.pth",
+      "bytes": 3055444605,
+      "sha256": "57846b244528721199ce743eff5ea3047764a8671b676081aa531a707cc3c214",
+      "sources": [
+        {
+          "name": "Hugging Face（BlinkDL 原站）",
+          "url": "https://huggingface.co/BlinkDL/rwkv7-g1/resolve/a79a118228992324f270ec7325e20e7baf41f5c1/rwkv7-g1m-1.5b-20261130-ctx65536.pth"
+        }
+      ]
     }
   ]
 }

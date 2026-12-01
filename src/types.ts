@@ -26,11 +26,21 @@ export interface EngineStatus {
   pending: number;
   localSupported: boolean;
   canPrepare: boolean;
-  modelInstalled: boolean;
+  modelId: string | null;
+  defaultModel: string;
+  models: ModelOption[];
   runtimeInstalled: boolean;
   model: string;
   error: string | null;
   hardware: HardwareProfile;
+}
+export interface ModelOption {
+  id: string;
+  name: string;
+  parameters: string;
+  contextLength: number;
+  bytes: number;
+  installed: boolean;
 }
 export type ModelSetupStage = 'idle' | 'checking' | 'installing' | 'starting';
 export interface ModelProgress {

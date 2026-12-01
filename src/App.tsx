@@ -21,10 +21,10 @@ export default function App() {
   const [prompt, setPrompt] = useState('');
   const [selectedCount, setCount] = useState<ConcurrencyMode | null>(null);
   const [view, setView] = useState<View>({ page: 'home' });
-  const { results, loading, engine, setupStage, setupError, modelProgress, pausing, runSetup, pauseDownload, batchStats, error, generate, stop, edit, markPainted, isGenerating } = useGeneration();
+  const { results, loading, engine, selectedModelId, selectModel, setupStage, setupError, modelProgress, pausing, runSetup, pauseDownload, batchStats, error, generate, stop, edit, markPainted, isGenerating } = useGeneration();
   const appUpdate = useAppUpdate(isGenerating || setupStage !== 'idle');
   const hardware = engine?.hardware ?? null;
-  const engineReady = engine?.ready === true;
+  const engineReady = engine?.ready === true && engine.modelId === selectedModelId;
   const recommended = hardware?.recommendedConcurrency ?? DEFAULT_CONCURRENCY;
   const defaultCount = recommended < DEFAULT_CONCURRENCY ? recommended : DEFAULT_CONCURRENCY;
   const count = selectedCount ?? defaultCount;
@@ -133,9 +133,9 @@ export default function App() {
     </main> : isHome ? <main className="home-page">
       <div className="home-content">
         <h1 ref={homeHeading} tabIndex={-1}>你想创建什么？</h1>
-        {desktop && <ModelPreparation engine={engine} stage={setupStage} progress={modelProgress}
-          error={setupError} pausing={pausing} disabled={appUpdate.installing}
-          onInstall={() => void runSetup(true)} onPause={() => void pauseDownload()}/>}
+        {desktop && <ModelPreparation engine={engine} selectedModelId={selectedModelId} onModelChange={selectModel} stage={setupStage} progress={modelProgress}
+          error={setupError} pausing={pausing} disabled={isGenerating || appUpdate.installing}
+          onSetup={install => void runSetup(install, selectedModelId)} onPause={() => void pauseDownload()}/>}
         <PromptInput inputRef={promptInput} value={prompt} onChange={setPrompt} onSubmit={submit}
           disabled={isGenerating || appUpdate.installing} ready={engineReady} count={count} onCountChange={setCount} hardware={hardware}/>
         <PromptExamples onPick={value => { setPrompt(value); promptInput.current?.focus(); }}/>

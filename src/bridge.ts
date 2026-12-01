@@ -3,7 +3,7 @@ import type { EngineStatus, GenerationEvent, ModelProgress } from './types';
 
 export const desktop = isTauri();
 export const engineStatus = () => invoke<EngineStatus>('engine_status');
-export const startEngine = (concurrency: number) => invoke<EngineStatus>('start_engine', { concurrency });
+export const startEngine = (concurrency: number, modelId: string) => invoke<EngineStatus>('start_engine', { concurrency, modelId });
 export const cancelModelPreparation = () => invoke<void>('cancel_model_preparation');
 export const cancelBatch = (ids: string[]) => invoke<void>('cancel_generation', { ids });
 
@@ -20,8 +20,8 @@ export function installAppUpdate(version: string, onProgress: (event: AppUpdateP
   return invoke<void>('install_app_update', { version, onEvent: new Channel(onProgress) });
 }
 
-export function prepareModel(onEvent: (progress: ModelProgress) => void) {
-  return invoke<void>('prepare_model', { onEvent: new Channel(onEvent) });
+export function prepareModel(modelId: string, onEvent: (progress: ModelProgress) => void) {
+  return invoke<void>('prepare_model', { modelId, onEvent: new Channel(onEvent) });
 }
 
 export function generatePages(

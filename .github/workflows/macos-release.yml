@@ -445,7 +445,7 @@ jobs:
             ref_args=(--target "$GITHUB_SHA")
           fi
           gh release create "$tag" "${ref_args[@]}" --latest --title "RWKV-Vibe-Code $tag" \
-            --notes 'Windows x64 (NSIS) and Linux x64 (DEB and AppImage) installers support signed in-app updates starting with this version. Install this release once from the assets below to enable updates. Debian updates may ask for administrator approval. Local generation uses Albatross v1.8.15 (CUDA 12.9) and RWKV-7 on a supported NVIDIA GPU. Windows may display an unknown-publisher prompt.' \
+            --notes 'Adds selectable RWKV-7 G1L 1.5B and G1M 1.5B models. G1M offers a 65,536-token context and downloads on demand. Windows x64 (NSIS) and Linux x64 (DEB and AppImage) installers support signed in-app updates starting with this version. Install this release once from the assets below to enable updates. Debian updates may ask for administrator approval. Local generation uses Albatross v1.8.15 (CUDA 12.9) and RWKV-7 on a supported NVIDIA GPU. Windows may display an unknown-publisher prompt.' \
             "${assets[@]}"
 
   upgrade-windows:

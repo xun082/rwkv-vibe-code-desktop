@@ -29,6 +29,7 @@ const MAX_QUEUE: usize = 3 * concurrency::MAX;
 struct EngineConnection {
     endpoint: albatross::Endpoint,
     server: albatross::Server,
+    model_id: String,
     permits: Arc<Semaphore>,
     concurrency: usize,
 }
@@ -58,7 +59,7 @@ struct Inner {
     jobs: Mutex<HashMap<String, CancellationToken>>,
     lifecycle: tokio::sync::Mutex<()>,
     client: reqwest::Client,
-    models: model_store::ModelStore,
+    models: model_store::ModelCatalog,
     preparation: Mutex<Option<CancellationToken>>,
     shutdown: CancellationToken,
     dev_endpoint: Option<Result<albatross::Endpoint, String>>,
@@ -78,7 +79,7 @@ impl AppState {
             jobs: Mutex::new(HashMap::new()),
             lifecycle: tokio::sync::Mutex::new(()),
             client: albatross::configure_client(),
-            models: model_store::ModelStore::production(),
+            models: model_store::ModelCatalog::production(),
             preparation: Mutex::new(None),
             shutdown: CancellationToken::new(),
             dev_endpoint: dev_endpoint(),
@@ -94,8 +95,10 @@ impl AppState {
 
     fn status(&self, directory: Option<&Path>) -> EngineStatus {
         let local_supported = local_runtime::supported();
-        let model_installed = local_supported
-            && directory.is_some_and(|path| self.0.models.appears_installed(&path.join("models")));
+        let models = self.0.models.options(
+            directory.map(|path| path.join("models")).as_deref(),
+            local_supported,
+        );
         let runtime_installed = local_supported
             && directory.is_some_and(|path| runtime_store::installed(path).is_some());
         let mut engine = self.0.engine.lock().unwrap();
@@ -106,10 +109,12 @@ impl AppState {
             concurrency: connection.map_or(concurrency::DEFAULT, |state| state.concurrency),
             pending: self.0.jobs.lock().unwrap().len(),
             model: connection.map_or_else(String::new, |state| state.server.model().into()),
+            model_id: connection.map(|state| state.model_id.clone()),
+            default_model: self.0.models.default_model().to_owned(),
             error: engine.error.clone(),
             local_supported,
             can_prepare: local_supported || self.0.dev_endpoint.is_some(),
-            model_installed,
+            models,
             runtime_installed,
             hardware: concurrency::HardwareProfile::from_capacity(
                 connection.map(|state| state.server.recommended_capacity()),
@@ -120,6 +125,7 @@ impl AppState {
     async fn prepare_local(
         &self,
         directory: &Path,
+        model_id: &str,
         existing: Vec<PathBuf>,
         notify: model_store::Notify,
         cancel: CancellationToken,
@@ -130,7 +136,7 @@ impl AppState {
         runtime_store::prepare(directory, &cancel, &notify).await?;
         self.0
             .models
-            .prepare_with_cancel(directory.join("models"), existing, notify, cancel)
+            .prepare_with_cancel(model_id, directory.join("models"), existing, notify, cancel)
             .await?;
         Ok(())
     }
@@ -138,6 +144,7 @@ impl AppState {
     async fn open_engine(
         &self,
         app: &AppHandle,
+        model_id: &str,
     ) -> Result<
         (
             albatross::Endpoint,
@@ -159,7 +166,7 @@ impl AppState {
         let model = self
             .0
             .models
-            .installed_model(&directory.join("models"), &self.0.shutdown)
+            .installed_model(model_id, &directory.join("models"), &self.0.shutdown)
             .await?;
         if self.0.shutdown.is_cancelled() {
             return Err("应用已退出".into());
@@ -200,6 +207,7 @@ impl EngineConnection {
     fn new(
         endpoint: albatross::Endpoint,
         server: albatross::Server,
+        model_id: String,
         concurrency: usize,
     ) -> Result<Self, String> {
         if concurrency > server.hard_limit() {
@@ -211,6 +219,7 @@ impl EngineConnection {
         Ok(Self {
             endpoint,
             server,
+            model_id,
             permits: Arc::new(Semaphore::new(concurrency)),
             concurrency,
         })
@@ -224,10 +233,12 @@ struct EngineStatus {
     concurrency: usize,
     pending: usize,
     model: String,
+    model_id: Option<String>,
+    default_model: String,
     error: Option<String>,
     local_supported: bool,
     can_prepare: bool,
-    model_installed: bool,
+    models: Vec<model_store::ModelOption>,
     runtime_installed: bool,
     hardware: concurrency::HardwareProfile,
 }
@@ -277,29 +288,26 @@ fn engine_status(app: AppHandle, state: State<'_, AppState>) -> EngineStatus {
 async fn prepare_model(
     app: AppHandle,
     state: State<'_, AppState>,
+    model_id: String,
     on_event: Channel<model_store::Progress>,
 ) -> Result<(), String> {
     if !local_runtime::supported() {
         return Err("本机推理支持配有 NVIDIA 显卡的 Windows 和 Linux x64".into());
     }
+    if !state.0.models.contains(&model_id) {
+        return Err(format!("不支持的模型：{model_id}"));
+    }
     let _lock = state.0.lifecycle.lock().await;
-    {
-        let mut engine = state.0.engine.lock().unwrap();
-        engine.reap();
-        if engine.connection.is_some() {
-            return Ok(());
-        }
+    if !state.0.jobs.lock().unwrap().is_empty() {
+        return Err("请等待任务完成或停止任务，再准备模型".into());
     }
     let directory = app_data(&app)?;
+    let legacy_filename = state.0.models.filename(&model_id)?.to_owned();
     let existing = app
         .path()
         .home_dir()
         .ok()
-        .map(|home| {
-            home.join("Models")
-                .join("rwkv")
-                .join(&state.0.models.spec.filename)
-        })
+        .map(|home| home.join("Models").join("rwkv").join(&legacy_filename))
         .into_iter()
         .collect();
     let notify: model_store::Notify = Arc::new(move |progress| {
@@ -308,7 +316,7 @@ async fn prepare_model(
     let cancel = state.0.shutdown.child_token();
     *state.0.preparation.lock().unwrap() = Some(cancel.clone());
     let result = state
-        .prepare_local(&directory, existing, notify, cancel)
+        .prepare_local(&directory, &model_id, existing, notify, cancel)
         .await;
     *state.0.preparation.lock().unwrap() = None;
     result
@@ -326,6 +334,7 @@ async fn start_engine(
     app: AppHandle,
     state: State<'_, AppState>,
     concurrency: usize,
+    model_id: String,
 ) -> Result<EngineStatus, String> {
     if !concurrency::is_supported(concurrency) {
         return Err(format!(
@@ -334,6 +343,9 @@ async fn start_engine(
             concurrency::MAX
         ));
     }
+    if !state.0.models.contains(&model_id) {
+        return Err(format!("不支持的模型：{model_id}"));
+    }
     let _lock = state.0.lifecycle.lock().await;
     if !state.0.jobs.lock().unwrap().is_empty() {
         return Err("请等待任务完成或停止任务，再切换并发数量".into());
@@ -341,6 +353,15 @@ async fn start_engine(
     let existing = {
         let mut engine = state.0.engine.lock().unwrap();
         engine.reap();
+        let switching_local_model = local_runtime::supported()
+            && engine
+                .connection
+                .as_ref()
+                .is_some_and(|connection| connection.model_id != model_id);
+        if switching_local_model {
+            engine.connection = None;
+            engine.process = None;
+        }
         engine.connection.clone()
     };
     let result = if let Some(connection) = &existing {
@@ -349,7 +370,7 @@ async fn start_engine(
             .await
             .map(|server| (connection.endpoint.clone(), server, None))
     } else {
-        state.open_engine(&app).await
+        state.open_engine(&app, &model_id).await
     };
     {
         let mut engine = state.0.engine.lock().unwrap();
@@ -358,7 +379,12 @@ async fn start_engine(
         }
         match result {
             Ok((endpoint, server, process)) => {
-                engine.connection = Some(EngineConnection::new(endpoint, server, concurrency)?);
+                engine.connection = Some(EngineConnection::new(
+                    endpoint,
+                    server,
+                    model_id,
+                    concurrency,
+                )?);
                 if process.is_some() {
                     engine.process = process;
                 }
@@ -941,7 +967,7 @@ mod tests {
         let state = AppState::new();
         let available = endpoint.probe(&state.0.client).await.unwrap();
         assert_eq!(available.recommended_capacity(), 12);
-        let connection = EngineConnection::new(endpoint, available, 4).unwrap();
+        let connection = EngineConnection::new(endpoint, available, "g1l-1.5b".into(), 4).unwrap();
         let (channel, messages) = capture(None);
         run_batch(
             &state,
@@ -1045,6 +1071,7 @@ mod tests {
         let connection = EngineConnection::new(
             endpoint,
             serde_json::from_value(status(Value::Null)).unwrap(),
+            "g1l-1.5b".into(),
             4,
         )
         .unwrap();
@@ -1120,6 +1147,7 @@ mod tests {
         let connection = EngineConnection::new(
             endpoint,
             serde_json::from_value(status(Value::Null)).unwrap(),
+            "g1l-1.5b".into(),
             4,
         )
         .unwrap();

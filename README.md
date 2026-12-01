@@ -13,11 +13,11 @@
 
 在 x64 电脑上安装桌面包。Windows 使用 `-setup.exe`。Ubuntu 22.04 或更新版本可使用 `.deb`，兼容的 Linux 桌面也可运行 `.AppImage`。本机推理需要支持 CUDA 12.9 版 Albatross 的 NVIDIA 显卡和驱动。
 
-打开应用，点「安装模型」。应用自动下载、校验 Albatross 运行时和 RWKV-7 G1l 1.5B 权重，然后启动本机推理。首次下载需要联网，Windows 约 3.67 GB，Linux 约 4.04 GB。下载可以暂停，下次从已下载的部分继续。安装后重开应用会自动加载模型，离线也可生成。
+打开应用，在模型菜单中选择 RWKV-7 G1L 1.5B 或 G1M 1.5B，再点「下载并启动」。应用会自动下载、校验 Albatross 运行时和所选权重；每个模型约 3.06 GB，首次下载总量 Windows 约 3.67 GB、Linux 约 4.04 GB。下载可以暂停，下次从已下载的部分继续。选择和安装状态会分别保存；切换到已安装的模型会直接重启推理服务。重开应用会加载上次选择的模型，离线也可生成。G1L 的上下文为 34,304 tokens，G1M 为 65,536 tokens。
 
 运行时与权重保存在当前用户的应用数据目录 `studio.moment.localpage`。Windows 的目录位于 `%LOCALAPPDATA%`，Linux 位于 `$XDG_DATA_HOME`，默认为 `~/.local/share`。Albatross 仅监听本机回环地址，关闭应用时停止推理进程。启动故障的详情记录在应用数据目录的 `albatross.log`。
 
-下载来源及版本见 [RWKV Lightning CUDA v1.8.15](https://github.com/Alic-Li/rwkv_lightning_cuda/releases/tag/v1.8.15) 和 [RWKV-7 G1l 1.5B](https://huggingface.co/BlinkDL/rwkv7-g1/blob/11e3c50128e479898eee79c48831a95cf3e21d91/rwkv7-g1l-1.5b-20261031-ctx34304.pth)。
+下载来源及版本见 [RWKV Lightning CUDA v1.8.15](https://github.com/Alic-Li/rwkv_lightning_cuda/releases/tag/v1.8.15)、[RWKV-7 G1L 1.5B](https://huggingface.co/BlinkDL/rwkv7-g1/blob/11e3c50128e479898eee79c48831a95cf3e21d91/rwkv7-g1l-1.5b-20261031-ctx34304.pth) 和 [RWKV-7 G1M 1.5B](https://huggingface.co/BlinkDL/rwkv7-g1/blob/a79a118228992324f270ec7325e20e7baf41f5c1/rwkv7-g1m-1.5b-20261130-ctx65536.pth)。
 
 从 v0.2.7 起，应用启动及运行期间会检查更新。发现新版本时，在右上角通知中点「立即更新」，应用会下载并校验签名，安装后重新打开。Debian 安装的应用可能显示系统管理员授权窗口。v0.2.5 及更早版本的用户需要先用新的安装包升级一次。
 

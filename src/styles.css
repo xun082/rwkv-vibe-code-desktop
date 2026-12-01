@@ -170,6 +170,32 @@
   background: var(--surface);
 }
 
+.model-preparation-selection {
+  display: grid;
+  grid-template-columns: 96px minmax(0, 1fr);
+  align-items: center;
+  gap: 8px 12px;
+  margin-bottom: 10px;
+}
+
+.model-preparation-selection label {
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.model-preparation-select {
+  width: 100%;
+  min-width: 0 !important;
+}
+
+.model-preparation-model-meta {
+  grid-column: 2;
+  margin: -4px 0 0;
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.4;
+}
+
 .model-preparation-heading {
   display: flex;
   align-items: center;
@@ -235,6 +261,18 @@
 
 .model-support {
   margin: 0 0 12px;
+}
+
+@media (max-width: 560px) {
+  .model-preparation-selection {
+    grid-template-columns: 1fr;
+    gap: 6px;
+  }
+
+  .model-preparation-model-meta {
+    grid-column: 1;
+    margin-top: 0;
+  }
 }
 
 .prompt-input.compact {

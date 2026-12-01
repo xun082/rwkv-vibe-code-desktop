@@ -17,12 +17,22 @@ interface SetupAttempt {
 
 const isActive = (job: PageJob) => job.status === 'queued' || job.status === 'running';
 const errorMessage = (error: unknown) => error instanceof Error ? error.message : String(error);
+const MODEL_PREFERENCE_KEY = 'rwkv-vibe-code.model-id';
+
+function preferredModel() {
+  try {
+    return localStorage.getItem(MODEL_PREFERENCE_KEY) || 'g1l-1.5b';
+  } catch {
+    return 'g1l-1.5b';
+  }
+}
 
 export function useGeneration() {
   const [results, setResults] = useState<PageJob[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [engine, setEngine] = useState<EngineStatus | null>(null);
+  const [selectedModelId, setSelectedModelId] = useState(preferredModel);
   const [setupStage, setSetupStage] = useState<ModelSetupStage>(bridge.desktop ? 'checking' : 'idle');
   const [setupError, setSetupError] = useState('');
   const [modelProgress, setModelProgress] = useState<ModelProgress | null>(null);
@@ -33,6 +43,17 @@ export function useGeneration() {
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const activeBatch = useRef<ActiveBatch | null>(null);
   const mounted = useRef(true);
+  const selectedModelRef = useRef(selectedModelId);
+
+  const selectModel = useCallback((modelId: string) => {
+    selectedModelRef.current = modelId;
+    setSelectedModelId(modelId);
+    try {
+      localStorage.setItem(MODEL_PREFERENCE_KEY, modelId);
+    } catch {
+      // The selection still applies for this app session if storage is unavailable.
+    }
+  }, []);
 
   const flush = useCallback(() => {
     if (timer.current) clearTimeout(timer.current);
@@ -42,8 +63,9 @@ export function useGeneration() {
     if (mounted.current) setResults(jobs);
   }, []);
 
-  const runSetup = useCallback(async (install: boolean) => {
+  const runSetup = useCallback(async (install: boolean, requestedModelId?: string) => {
     if (!bridge.desktop || setupAttempt.current || activeBatch.current) return;
+    let modelId = requestedModelId || selectedModelRef.current;
     const attempt: SetupAttempt = { pauseRequested: false, paused: false };
     setupAttempt.current = attempt;
     setSetupStage('checking');
@@ -52,13 +74,21 @@ export function useGeneration() {
     try {
       const status = await bridge.engineStatus();
       if (mounted.current) setEngine(status);
-      if (status.ready || !status.canPrepare) return;
+      if (!status.models.some(option => option.id === modelId)) {
+        modelId = status.defaultModel;
+        selectModel(modelId);
+      }
+      const model = status.models.find(option => option.id === modelId);
+      if (!model) throw new Error(`不支持的默认模型：${modelId}`);
+      if (status.ready && status.modelId === modelId) return;
+      if (!status.canPrepare) return;
 
       if (status.localSupported) {
-        if (!install && !(status.modelInstalled && status.runtimeInstalled)) return;
-        if (install) {
+        const assetsReady = model.installed && status.runtimeInstalled;
+        if (!install && !assetsReady) return;
+        if (install && !assetsReady) {
           if (mounted.current) setSetupStage('installing');
-          await bridge.prepareModel(progress => {
+          await bridge.prepareModel(modelId, progress => {
             if (setupAttempt.current !== attempt || !mounted.current) return;
             if (progress.phase === 'paused') attempt.paused = true;
             setModelProgress(progress);
@@ -69,7 +99,7 @@ export function useGeneration() {
       }
 
       if (mounted.current) setSetupStage('starting');
-      const ready = await bridge.startEngine(MIN_CONCURRENCY);
+      const ready = await bridge.startEngine(MIN_CONCURRENCY, modelId);
       if (!ready.ready) throw new Error(ready.error || '本地模型启动失败');
       if (mounted.current) {
         setEngine(ready);
@@ -99,7 +129,7 @@ export function useGeneration() {
         setPausing(false);
       }
     }
-  }, []);
+  }, [selectModel]);
 
   useEffect(() => {
     mounted.current = true;
@@ -168,7 +198,7 @@ export function useGeneration() {
       setError('请在桌面应用中生成网页');
       return;
     }
-    if (!engine?.ready) {
+    if (!engine?.ready || engine.modelId !== selectedModelRef.current) {
       setError('请先安装并启动本地模型');
       return;
     }
@@ -195,7 +225,7 @@ export function useGeneration() {
     try {
       // An odd number of distinct requests uses one fewer slot than the even capacity.
       const lanes = prompts.length + prompts.length % 2;
-      const ready = await bridge.startEngine(lanes);
+      const ready = await bridge.startEngine(lanes, selectedModelRef.current);
       if (!ready.ready) throw new Error(ready.error || '本地模型尚未就绪');
       if (mounted.current) setEngine(ready);
       if (batch.cancelled) return;
@@ -259,7 +289,7 @@ export function useGeneration() {
   };
 
   return {
-    results, loading, engine, setupStage, setupError, modelProgress, pausing, runSetup, pauseDownload, batchStats, error,
+    results, loading, engine, selectedModelId, selectModel, setupStage, setupError, modelProgress, pausing, runSetup, pauseDownload, batchStats, error,
     generate, stop, edit, markPainted,
     isGenerating: results.some(isActive),
   };

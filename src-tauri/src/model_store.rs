@@ -4,6 +4,7 @@ use reqwest::{header, Client, StatusCode};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::{
+    collections::HashMap,
     fs::{File, TryLockError},
     io::Read,
     path::{Path, PathBuf},
@@ -26,8 +27,158 @@ pub struct ModelSpec {
     pub sources: Vec<Source>,
 }
 impl ModelSpec {
+    #[cfg(test)]
     pub fn production() -> Self {
-        serde_json::from_str(include_str!("../model-manifest.json")).expect("pinned model manifest")
+        let catalog = ModelCatalog::production();
+        catalog
+            .spec(catalog.default_model())
+            .expect("default model exists")
+            .clone()
+    }
+}
+
+#[derive(Clone, Debug, Deserialize)]
+struct ModelManifestEntry {
+    id: String,
+    name: String,
+    parameters: String,
+    context_length: usize,
+    filename: String,
+    bytes: u64,
+    sha256: String,
+    sources: Vec<Source>,
+}
+
+#[derive(Deserialize)]
+struct ModelManifest {
+    default_model: String,
+    models: Vec<ModelManifestEntry>,
+}
+
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ModelOption {
+    pub id: String,
+    pub name: String,
+    pub parameters: String,
+    pub context_length: usize,
+    pub bytes: u64,
+    pub installed: bool,
+}
+
+pub struct ModelCatalog {
+    default_model: String,
+    models: Vec<ModelManifestEntry>,
+    stores: HashMap<String, ModelStore>,
+}
+
+impl ModelCatalog {
+    pub fn production() -> Self {
+        let manifest: ModelManifest = serde_json::from_str(include_str!("../model-manifest.json"))
+            .expect("pinned model manifest");
+        let client = Client::builder()
+            .https_only(true)
+            .connect_timeout(Duration::from_secs(10))
+            .read_timeout(Duration::from_secs(30))
+            .user_agent(concat!(
+                "RWKVVibeCode/",
+                env!("CARGO_PKG_VERSION"),
+                " model-installer"
+            ))
+            .build()
+            .expect("model download client");
+        let mut stores = HashMap::new();
+        for model in &manifest.models {
+            let spec = ModelSpec {
+                filename: model.filename.clone(),
+                bytes: model.bytes,
+                sha256: model.sha256.clone(),
+                sources: model.sources.clone(),
+            };
+            assert!(
+                stores
+                    .insert(model.id.clone(), ModelStore::new(spec, client.clone()))
+                    .is_none(),
+                "model IDs must be unique"
+            );
+        }
+        assert!(
+            stores.contains_key(&manifest.default_model),
+            "default model exists"
+        );
+        Self {
+            default_model: manifest.default_model,
+            models: manifest.models,
+            stores,
+        }
+    }
+
+    pub fn default_model(&self) -> &str {
+        &self.default_model
+    }
+
+    pub fn contains(&self, id: &str) -> bool {
+        self.stores.contains_key(id)
+    }
+
+    pub fn filename(&self, id: &str) -> Result<&str, String> {
+        self.stores
+            .get(id)
+            .map(|store| store.spec.filename.as_str())
+            .ok_or_else(|| format!("不支持的模型：{id}"))
+    }
+
+    #[cfg(test)]
+    pub fn spec(&self, id: &str) -> Result<&ModelSpec, String> {
+        self.stores
+            .get(id)
+            .map(|store| &store.spec)
+            .ok_or_else(|| format!("不支持的模型：{id}"))
+    }
+
+    pub fn options(&self, directory: Option<&Path>, supported: bool) -> Vec<ModelOption> {
+        self.models
+            .iter()
+            .map(|model| ModelOption {
+                id: model.id.clone(),
+                name: model.name.clone(),
+                parameters: model.parameters.clone(),
+                context_length: model.context_length,
+                bytes: model.bytes,
+                installed: supported
+                    && directory.is_some_and(|directory| {
+                        self.stores[&model.id].appears_installed(directory)
+                    }),
+            })
+            .collect()
+    }
+
+    pub async fn installed_model(
+        &self,
+        model_id: &str,
+        directory: &Path,
+        token: &CancellationToken,
+    ) -> Result<PathBuf, String> {
+        self.stores
+            .get(model_id)
+            .ok_or_else(|| format!("不支持的模型：{model_id}"))?
+            .installed_model(directory, token)
+            .await
+    }
+
+    pub async fn prepare_with_cancel(
+        &self,
+        model_id: &str,
+        directory: PathBuf,
+        existing: Vec<PathBuf>,
+        notify: Notify,
+        token: CancellationToken,
+    ) -> Result<PathBuf, String> {
+        self.stores
+            .get(model_id)
+            .ok_or_else(|| format!("不支持的模型：{model_id}"))?
+            .prepare_with_cancel(directory, existing, notify, token)
+            .await
     }
 }
 #[derive(Clone, Debug, Serialize)]
@@ -138,6 +289,7 @@ pub struct ModelStore {
     client: Client,
 }
 impl ModelStore {
+    #[cfg(test)]
     pub fn production() -> Self {
         Self::new(
             ModelSpec::production(),
